@@ -181,6 +181,21 @@ class DarkModeTokenTest(unittest.TestCase):
 
 
 class PersistTokenTest(unittest.TestCase):
+    def test_later_css_export_uses_preserved_project_tokens(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            generate_design_system("healthcare", "Example", persist=True, output_dir=tmp,
+                                   token_format="dtcg")
+            folder = Path(tmp) / "design-system" / "example"
+            master = (folder / "MASTER.md").read_bytes()
+            existing = (folder / "tokens.json").read_bytes()
+            result = generate_design_system("luxury jewelry", "Example", persist=True,
+                                            output_dir=tmp, token_format="css")
+            self.assertEqual([str(folder / "tokens.css")], result["persistence"]["created_files"])
+            self.assertEqual((folder / "MASTER.md").read_bytes(), master)
+            self.assertEqual((folder / "tokens.json").read_bytes(), existing)
+            self.assertEqual((folder / "tokens.css").read_text(encoding="utf-8"),
+                             format_tokens_css(json.loads(existing)))
+
     def test_persist_dtcg_writes_tokens_json_beside_master(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = generate_design_system(

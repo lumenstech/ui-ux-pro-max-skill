@@ -1675,7 +1675,13 @@ def persist_design_system(design_system: dict, page: str = None, output_dir: str
             _write_persisted_file(json_path, format_tokens_dtcg(token_doc), force)
             created_files.append(str(json_path))
         except FileExistsError:
-            pass
+            # A later export must use the saved palette, even if the new query differs.
+            if token_format == "css" and not (design_system_dir / "tokens.css").exists():
+                if json_path.is_symlink() or not json_path.is_file():
+                    raise ValueError("Cannot export CSS from a linked or non-file tokens.json")
+                token_doc = json.loads(json_path.read_text(encoding="utf-8"))
+                if not isinstance(token_doc, dict):
+                    raise ValueError("Expected a JSON object in tokens.json")
         if token_format == "css":
             css_path = design_system_dir / "tokens.css"
             try:

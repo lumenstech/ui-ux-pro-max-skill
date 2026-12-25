@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import prompts from 'prompts';
@@ -30,8 +30,26 @@ async function writeLegacyPromptInstall(dir: string): Promise<void> {
   await writeFile(join(prompts, 'ui-ux-pro-max.prompt.md'), '---\nmode: agent\n---\n');
   await writeFile(join(prompts, 'ui-ux-pro-max', 'scripts', 'search.py'), '');
   await mkdir(join(prompts, 'design'));
-  await writeFile(join(prompts, 'design', 'SKILL.md'), '---\nname: design\n---\n');
+  await writeFile(join(prompts, 'design', 'SKILL.md'), '---\nname: design\nmetadata:\n  author: claudekit\n---\n');
 }
+
+test('copilot keeps project-authored legacy siblings during planning, install and uninstall', async () => {
+  const scratch = await scratchDir('user-owned');
+  const dir = join(scratch, '.github', 'prompts', 'design');
+  const skill = '---\nname: design\nauthor: project\n---\n';
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, 'SKILL.md'), skill);
+  await writeFile(join(dir, 'notes.md'), 'Local notes');
+  for (const force of [false, true]) {
+    const plan = await planPlatformInstallActions(scratch, 'copilot', false, force);
+    expect(plan).not.toContain(`Would remove legacy install: ${dir}`);
+    await generatePlatformFiles(scratch, 'copilot', false, force);
+    expect(await readFile(join(dir, 'SKILL.md'), 'utf8')).toBe(skill);
+  }
+  await removeSkillDir(scratch, 'copilot');
+  expect(await readFile(join(dir, 'SKILL.md'), 'utf8')).toBe(skill);
+  expect(await readFile(join(dir, 'notes.md'), 'utf8')).toBe('Local notes');
+});
 
 test('copilot SKILL.md has the name and description frontmatter Agent Skills require', async () => {
   const config = await loadPlatformConfig('copilot');
